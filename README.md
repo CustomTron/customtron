@@ -8,7 +8,7 @@ CustomTron generates personalized TRON addresses (e.g. `TALEX…`, `…8888`) us
 
 **Website:** https://customtron.com  
 **Try it:** [Free browser generator (1–3 chars)](https://customtron.com/free-tron-vanity-address-generator.html) · [Paid GPU search (4–8 chars)](https://customtron.com/)  
-**Read:** [Is a vanity generator safe? — how to verify this code](https://customtron.com/is-tron-vanity-address-safe.html) · [Address poisoning on TRON and how a vanity address helps](https://customtron.com/address-poisoning.html) · [Complete vanity address guide](https://customtron.com/tron-vanity-address-guide.html)
+**Read:** [Security & Verification — what is checked and what is not](https://customtron.com/customtron-security.html) · [Is a vanity generator safe? — how to verify this code](https://customtron.com/is-tron-vanity-address-safe.html) · [Address poisoning on TRON and how a vanity address helps](https://customtron.com/address-poisoning.html) · [Complete vanity address guide](https://customtron.com/tron-vanity-address-guide.html)
 
 Live files served by the site are verified against [`CHECKSUMS.txt`](CHECKSUMS.txt) on every order page — you can re-check them yourself with the command in the section below.
 
@@ -99,15 +99,23 @@ A `MATCH` and exit code `0` mean the recovered key controls your address. If it 
 
 ## Code-integrity verification
 
-Every time the CustomTron order page loads, your browser computes the SHA-256 hash of `crypto.js` and compares it against the hash published in `CHECKSUMS.txt` in this repository (fetched live from GitHub). If they don't match, the page shows a **prominent red security warning telling you not to proceed** — so even if our web server were compromised and served a backdoored `crypto.js`, you'd be warned before entering anything.
+Every time the CustomTron order page loads, your browser computes the SHA-256 hashes of the three files that create and combine keys — `crypto.js`, `vanity-worker.js` and `noble-bundle.js` — and compares them with the hashes published in [`CHECKSUMS.txt`](CHECKSUMS.txt) in this repository (fetched live from GitHub).
 
-This is a hash check against the open-source version published here — not browser SRI. If you hold significant funds, verify it yourself rather than relying on the in-page check alone:
+- **All three match:** the badge shows *Code verified*.
+- **Any file differs:** the badge shows *Tampered*, a red warning names the file, and **key generation on the page is blocked** — the Generation Private Key is not created and the free generator does not start.
+- **GitHub cannot be reached:** the badge shows *Unverified* and nothing is blocked, so you can check by hand.
+
+Key generation waits for this result (up to 10 seconds).
+
+What the check does **not** cover: the HTML page itself. If our web server were compromised, it could also serve a page with a modified check. This is a hash check against the open-source version published here — not browser SRI. If you hold significant funds, verify the files yourself rather than relying on the in-page check alone:
 
 ```
-curl -s https://customtron.com/crypto.js | sha256sum
+curl -s https://customtron.com/crypto.js        | sha256sum
+curl -s https://customtron.com/vanity-worker.js | sha256sum
+curl -s https://customtron.com/noble-bundle.js  | sha256sum
 ```
 
-The output must match the hash on the `crypto.js` line in `CHECKSUMS.txt`. If it doesn't, do not proceed.
+(on macOS use `shasum -a 256`). Each output must match the line for that file in `CHECKSUMS.txt`. If any does not, do not proceed. More detail: [customtron.com/customtron-security.html](https://customtron.com/customtron-security.html).
 
 ---
 
@@ -121,7 +129,7 @@ The output must match the hash on the `crypto.js` line in `CHECKSUMS.txt`. If it
 
 **Threat model:** the server never receives `client_privkey`. A compromise of CustomTron's servers and stored data therefore gives an attacker nothing that lets them spend from an address that has already been issued.
 
-What you do have to trust is the code our site serves to your browser, at two moments: when your Generation Private Key is **created**, and when the two halves are **combined**. The combine step you can take offline with `combine.js`, on a machine that never touches our site. For key creation, the code-integrity check above covers `crypto.js` — it does not cover every script on the page — so if you plan to hold significant funds, verify the hash yourself before you start, and treat the in-page check as a convenience rather than a guarantee.
+What you do have to trust is the code our site serves to your browser, at two moments: when your Generation Private Key is **created**, and when the two halves are **combined**. The combine step you can take offline with `combine.js`, on a machine that never touches our site. For key creation, the code-integrity check above covers the three key-handling files and blocks key generation on a mismatch, but it does not cover the HTML page itself — so if you plan to hold significant funds, verify the hashes yourself before you start, and treat the in-page check as a strong convenience rather than a guarantee.
 
 ---
 
@@ -130,10 +138,12 @@ What you do have to trust is the code our site serves to your browser, at two mo
 ```
 /
 ├── combine.js          # Key combination + verification (no dependencies; run it yourself, offline if you like)
-├── crypto.js           # Browser key generation + combine (the file hash-verified on the site)
-├── vanity-worker.js    # In-browser generator for free, short (1–3 char) patterns
-├── noble-bundle.js     # secp256k1 elliptic-curve library (vendored, unmodified)
-├── CHECKSUMS.txt       # SHA-256 hashes of the frontend crypto files
+├── crypto.js           # Browser key generation + combine (hash-verified on the order page)
+├── vanity-worker.js    # In-browser generator for free, short (1–3 char) patterns (hash-verified)
+├── noble-bundle.js     # secp256k1 elliptic-curve library (vendored, unmodified; hash-verified)
+├── CHECKSUMS.txt       # SHA-256 hashes of the files above
+├── SECURITY.md         # How to report a vulnerability, how to verify a release
+├── CHANGELOG.md        # What changed and when
 ├── test/               # Test vectors for combine.js — run: node test/combine.test.js
 └── README.md
 ```

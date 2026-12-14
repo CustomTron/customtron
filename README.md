@@ -69,14 +69,19 @@ The two inputs you need are shown on your claim page: your saved **Generation Pr
 
 ```
 node combine.js \
-  --client-privkey <your-Generation-Private-Key> \
   --encrypted-server-priv <encrypted blob from the claim page> \
   --expected-address <your vanity address>
 ```
 
+The script then asks for your Generation Private Key. What you type or paste is **not displayed and is never part of the command line**, so it does not end up in your shell history and is not visible to other processes on the machine.
+
+Other ways to supply the key without typing it as an argument: `--client-privkey-file <path>` (first line of a file), or pipe it on stdin. The old form `--client-privkey <hex>` still works, but the script prints a warning, because a key passed as an argument can stay in shell history.
+
 Output:
 
 ```
+Generation Private Key (input hidden):
+
   Final private key : 1a2b3c...
   Derived address   : TALEXimSfC7LPNhCPLwUKx1UjcRcFaqe7c
   Expected address  : TALEXimSfC7LPNhCPLwUKx1UjcRcFaqe7c
@@ -114,7 +119,9 @@ The output must match the hash on the `crypto.js` line in `CHECKSUMS.txt`. If it
 | your desired pattern | search for a matching `server_privkey` |
 | it **never** receives `client_privkey` | so it can **never** reconstruct `final_privkey` or spend your funds |
 
-**Threat model:** even if CustomTron's servers are fully compromised and all data is exfiltrated, an attacker gains **zero** ability to spend funds from your vanity address. The only remaining trust surface is the `crypto.js` served to your browser during the combine step — which is exactly what the code-integrity check above is for, and which you can bypass entirely by combining offline with `combine.js`.
+**Threat model:** the server never receives `client_privkey`. A compromise of CustomTron's servers and stored data therefore gives an attacker nothing that lets them spend from an address that has already been issued.
+
+What you do have to trust is the code our site serves to your browser, at two moments: when your Generation Private Key is **created**, and when the two halves are **combined**. The combine step you can take offline with `combine.js`, on a machine that never touches our site. For key creation, the code-integrity check above covers `crypto.js` — it does not cover every script on the page — so if you plan to hold significant funds, verify the hash yourself before you start, and treat the in-page check as a convenience rather than a guarantee.
 
 ---
 
@@ -127,6 +134,7 @@ The output must match the hash on the `crypto.js` line in `CHECKSUMS.txt`. If it
 ├── vanity-worker.js    # In-browser generator for free, short (1–3 char) patterns
 ├── noble-bundle.js     # secp256k1 elliptic-curve library (vendored, unmodified)
 ├── CHECKSUMS.txt       # SHA-256 hashes of the frontend crypto files
+├── test/               # Test vectors for combine.js — run: node test/combine.test.js
 └── README.md
 ```
 

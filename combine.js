@@ -11,22 +11,30 @@
  *
  * Usage (recommended — decrypts the server half locally):
  *   node combine.js \
- *     --client-privkey <64-hex> \
  *     --encrypted-server-priv <base64-blob> \
  *     --expected-address <TXxx>
+ *   The script then asks for your Generation Private Key. What you type or
+ *   paste is not shown and never appears on the command line.
+ *
+ * Other ways to give the Generation Private Key without typing it as an argument:
+ *   --client-privkey-file <path>   read it from the first line of a file
+ *   (pipe)                         if stdin is not a terminal, its first line is used
  *
  * Usage (if you already have the server half in plaintext hex):
  *   node combine.js \
- *     --client-privkey <64-hex> \
  *     --server-privkey <64-hex> \
  *     --expected-address <TXxx>
+ *
+ * Legacy: --client-privkey <64-hex> still works, but a key passed as an argument
+ * can stay in your shell history and is visible to other processes while the
+ * script runs. The script prints a warning when you use it.
  *
  * Exit codes:
  *   0 — address matches, safe to import into your wallet
  *   1 — mismatch or error, do NOT import
  *
  * Where to get the inputs:
- *   --client-privkey         = the Generation Private Key you saved during ordering
+ *   Generation Private Key   = the key you saved during ordering (asked for at start)
  *   --encrypted-server-priv  = the server key share shown on your claim page
  *   --expected-address       = your vanity address (the one with your pattern)
  */
@@ -234,6 +242,7 @@ function parseArgs() {
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === '--client-privkey')          r.clientPrivkey = args[++i];
+    else if (a === '--client-privkey-file') r.clientPrivkeyFile = args[++i];
     else if (a === '--server-privkey')     r.serverPrivkey = args[++i];
     else if (a === '--encrypted-server-priv') r.encryptedServerPriv = args[++i];
     else if (a === '--expected-address')   r.expectedAddress = args[++i];
@@ -246,11 +255,14 @@ function usage() {
   console.log(`
 CustomTron — Offline Split-Key Combiner
 
-  node combine.js --client-privkey <hex> --encrypted-server-priv <base64> --expected-address <TXxx>
+  node combine.js --encrypted-server-priv <base64> --expected-address <TXxx>
 
-  or, if you already hold the server half in plaintext:
+  The script asks for your Generation Private Key (input is hidden).
+  You can also use --client-privkey-file <path>, or pipe the key on stdin.
 
-  node combine.js --client-privkey <hex> --server-privkey <hex> --expected-address <TXxx>
+  If you already hold the server half in plaintext:
+
+  node combine.js --server-privkey <hex> --expected-address <TXxx>
 
 Run this offline. It makes no network calls and has no dependencies.
 `);
@@ -263,13 +275,78 @@ function normalizeHex(h) {
   return h;
 }
 
-function main() {
+// ───────────────────────────────────────────────────────────────────
+// Reading the Generation Private Key without putting it on the command line
+// ───────────────────────────────────────────────────────────────────
+function readHidden(promptText) {
+  return new Promise((resolve) => {
+    const stdin = process.stdin;
+    let buf = '';
+    stdin.setRawMode(true);              // echo off before the prompt appears
+    stdin.resume();
+    stdin.setEncoding('utf8');
+    process.stderr.write(promptText);
+    const finish = () => {
+      stdin.setRawMode(false);
+      stdin.pause();
+      stdin.removeListener('data', onData);
+      process.stderr.write('\n');
+    };
+    const onData = (chunk) => {
+      for (const ch of chunk) {
+        if (ch === '\r' || ch === '\n') { finish(); resolve(buf); return; }
+        if (ch === '\u0003') { finish(); process.exit(1); }          // Ctrl-C
+        if (ch === '\u007f' || ch === '\b') { buf = buf.slice(0, -1); continue; }
+        buf += ch;
+      }
+    };
+    stdin.on('data', onData);
+  });
+}
+
+function readStdinFirstLine() {
+  return new Promise((resolve) => {
+    let data = '';
+    process.stdin.setEncoding('utf8');
+    process.stdin.on('data', (c) => { data += c; });
+    process.stdin.on('end', () => resolve(data.split(/\r?\n/)[0] || ''));
+  });
+}
+
+async function getClientPrivkey(args) {
+  if (args.clientPrivkey) {
+    console.error('Warning: the Generation Private Key was passed as a command-line argument.');
+    console.error('         It may be saved in your shell history and is visible to other processes');
+    console.error('         while this script runs. Next time omit --client-privkey and enter it when asked.');
+    return args.clientPrivkey;
+  }
+  if (args.clientPrivkeyFile) {
+    return require('fs').readFileSync(args.clientPrivkeyFile, 'utf8').split(/\r?\n/)[0];
+  }
+  if (process.stdin.isTTY) {
+    return readHidden('Generation Private Key (input hidden): ');
+  }
+  return readStdinFirstLine();
+}
+
+async function main() {
   const args = parseArgs();
   if (args.help) { usage(); process.exit(0); }
 
-  const clientPriv = normalizeHex(args.clientPrivkey);
+  if (!args.encryptedServerPriv && !args.serverPrivkey) {
+    console.error('Error: provide either --encrypted-server-priv <base64> or --server-privkey <hex>.');
+    usage(); process.exit(1);
+  }
+
+  let clientPriv;
+  try {
+    clientPriv = normalizeHex(await getClientPrivkey(args));
+  } catch (e) {
+    console.error('Error: could not read the Generation Private Key:', e.message);
+    process.exit(1);
+  }
   if (!clientPriv || !/^[0-9a-f]{64}$/.test(clientPriv)) {
-    console.error('Error: --client-privkey must be 64 hex characters.');
+    console.error('Error: the Generation Private Key must be 64 hex characters.');
     usage(); process.exit(1);
   }
 
@@ -282,11 +359,8 @@ function main() {
       console.error('Detail:', e.message);
       process.exit(1);
     }
-  } else if (args.serverPrivkey) {
-    serverPrivHex = normalizeHex(args.serverPrivkey);
   } else {
-    console.error('Error: provide either --encrypted-server-priv <base64> or --server-privkey <hex>.');
-    usage(); process.exit(1);
+    serverPrivHex = normalizeHex(args.serverPrivkey);
   }
 
   if (!/^[0-9a-f]{64}$/.test(serverPrivHex)) {
@@ -306,11 +380,11 @@ function main() {
     console.log('  Expected address  :', expected);
     console.log('');
     if (derivedAddress === expected) {
-      console.log('  \u2705  MATCH — this private key controls your vanity address. Safe to import.');
+      console.log('  ✅  MATCH — this private key controls your vanity address. Safe to import.');
       console.log('');
       process.exit(0);
     } else {
-      console.log('  \u274C  MISMATCH — do NOT import. Re-check your inputs or contact support.');
+      console.log('  ❌  MISMATCH — do NOT import. Re-check your inputs or contact support.');
       console.log('');
       process.exit(1);
     }
@@ -321,4 +395,4 @@ function main() {
   }
 }
 
-main();
+main().catch((e) => { console.error('Error:', e.message); process.exit(1); });

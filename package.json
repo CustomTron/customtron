@@ -1,6 +1,6 @@
 {
   "name": "customtron-verify",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Client-side split-key combination and verification for CustomTron vanity addresses",
   "main": "combine.js",
   "scripts": {

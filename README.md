@@ -140,7 +140,7 @@ What you do have to trust is the code our site serves to your browser, at two mo
 ├── combine.js          # Key combination + verification (no dependencies; run it yourself, offline if you like)
 ├── crypto.js           # Browser key generation + combine (hash-verified on the order page)
 ├── vanity-worker.js    # In-browser generator for free, short (1–3 char) patterns (hash-verified)
-├── noble-bundle.js     # secp256k1 elliptic-curve library (vendored, unmodified; hash-verified)
+├── noble-bundle.js     # secp256k1, keccak-256 and SHA-256 from the noble libraries, bundled and served from customtron.com (hash-verified)
 ├── CHECKSUMS.txt       # SHA-256 hashes of the files above
 ├── SECURITY.md         # How to report a vulnerability, how to verify a release
 ├── CHANGELOG.md        # What changed and when
@@ -159,4 +159,4 @@ MIT — audit freely, fork freely.
 ## Service
 
 Vanity address generation with GPU clusters: **customtron.com**
-Short patterns (1–3 chars) are free; longer patterns from $19 USDT · No KYC · No registration · Payment on-chain.
+Short patterns (1–3 chars) are free; longer patterns from $19 USDT · No registration · Payment on-chain.
